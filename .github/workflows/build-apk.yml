@@ -24,7 +24,7 @@ jobs:
           if [[ -f "$GITHUB_WORKSPACE/settings.gradle" && -f "$GITHUB_WORKSPACE/app/build.gradle" ]]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
-            ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name 'DaftarKarkard-v1.13.29-Glass-Welcome-source.zip' -print -quit)"
+            ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name 'DaftarKarkard-v1.13.29-*.zip' -print -quit)"
             if [[ -z "$ZIP_FILE" ]]; then
               echo "::error::Source ZIP not found. Expected DaftarKarkard-v1.13.29-Glass-Welcome-source.zip in repository root."
               echo "Files currently in repository root:"
