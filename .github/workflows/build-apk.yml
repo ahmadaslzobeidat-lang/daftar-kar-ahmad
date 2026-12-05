@@ -110,8 +110,8 @@ jobs:
           echo "$BADGING"
 
           echo "$BADGING" | grep -q "package: name='com.example.daftarkarkard'"
-          echo "$BADGING" | grep -q "versionCode='90'"
-          echo "$BADGING" | grep -q "versionName='1.13.30'"
+          grep -Fq "versionCode='91'" <<< "$BADGING"
+grep -Fq "versionName='1.13.31'" <<< "$BADGING"
 
           APKSIGNER="$BUILD_TOOLS/apksigner"
 
