@@ -1,16 +1,12 @@
-
 name: Build updateable Release APK
-
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ "main" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,35 +21,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           if [[ -f "$GITHUB_WORKSPACE/settings.gradle" && -f "$GITHUB_WORKSPACE/app/build.gradle" ]]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
-            ZIP_FILE="$GITHUB_WORKSPACE/DaftarKarkard-v1.13.28-Backup-Fix-source.zip"
-
-            if [[ ! -f "$ZIP_FILE" ]]; then
-              echo "::error::Source ZIP not found."
+            ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name 'DaftarKarkard-v1.13.29-Glass-Welcome-source.zip' -print -quit)"
+            if [[ -z "$ZIP_FILE" ]]; then
+              echo "::error::Source ZIP not found. Expected DaftarKarkard-v1.13.29-Glass-Welcome-source.zip in repository root."
+              echo "Files currently in repository root:"
+              find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -printf '%P\\n' | sort
               exit 1
             fi
-
             mkdir -p "$RUNNER_TEMP/daftar-source"
             unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/daftar-source"
-
             SETTINGS_FILE="$(find "$RUNNER_TEMP/daftar-source" -type f -name settings.gradle -print -quit)"
-
             if [[ -z "$SETTINGS_FILE" ]]; then
-              echo "::error::settings.gradle not found."
+              echo "::error::settings.gradle not found in source ZIP."
               exit 1
             fi
-
             PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           fi
-
-          if [[ ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
-            echo "::error::app/build.gradle not found."
-            exit 1
-          fi
-
+          [[ -f "$PROJECT_DIR/app/build.gradle" ]] || { echo "::error::app/build.gradle not found."; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
 
@@ -69,57 +56,39 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
           if [[ -z "${KEYSTORE_B64:-}" || -z "${KEYSTORE_PASSWORD:-}" || -z "${KEY_ALIAS:-}" || -z "${KEY_PASSWORD:-}" ]]; then
-            echo "::error::Persistent signing secrets are missing."
+            echo "::error::Persistent Android signing secrets are missing. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Do not use a temporary debug key for updateable APKs."
             exit 1
           fi
-
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
-
-          keytool -list \
-            -keystore "$RUNNER_TEMP/release-keystore.jks" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
-
+          keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
-        shell: bash
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          gradle -p "$PROJECT_DIR" assembleRelease
+        run: gradle -p "$PROJECT_DIR" assembleRelease
 
       - name: Verify APK package, version and signing certificate
         shell: bash
         run: |
           set -euo pipefail
-
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK"
-
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)"
-          AAPT="$BUILD_TOOLS/aapt"
-          APKSIGNER="$BUILD_TOOLS/apksigner"
-
+          AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
-
           echo "$BADGING" | grep -q "package: name='com.example.daftarkarkard'"
-          echo "$BADGING" | grep -q "versionCode='88'"
-          echo "$BADGING" | grep -q "versionName='1.13.28'"
-
-          echo "APK version verified: 1.13.28"
-          echo "Release signing certificate:"
-
+          echo "$BADGING" | grep -q "versionCode='89'"
+          echo "$BADGING" | grep -q "versionName='1.13.29'"
+          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
+          echo "Release APK signing certificate:"
           "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.28-release
+          name: daftar-karkard-v1.13.29-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
