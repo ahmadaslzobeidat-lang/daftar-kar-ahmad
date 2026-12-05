@@ -110,8 +110,8 @@ jobs:
           echo "$BADGING"
 
           grep -Fq "package: name='com.example.daftarkarkard'" <<< "$BADGING"
-          grep -Fq "versionCode='92'" <<< "$BADGING"
-          grep -Fq "versionName='1.13.32'" <<< "$BADGING"
+          grep -Fq "versionCode='93'" <<< "$BADGING"
+          grep -Fq "versionName='1.13.33'" <<< "$BADGING"
 
           APKSIGNER="$BUILD_TOOLS/apksigner"
 
@@ -121,6 +121,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.32-release
+          name: daftar-karkard-v1.13.33-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
