@@ -133,8 +133,8 @@ jobs:
           echo "Detected versionName: ${ACTUAL_VERSION_NAME:-NOT FOUND}"
 
           EXPECTED_PACKAGE="com.example.daftarkarkard"
-          EXPECTED_VERSION_CODE="96"
-          EXPECTED_VERSION_NAME="1.13.36"
+          EXPECTED_VERSION_CODE="97"
+          EXPECTED_VERSION_NAME="1.13.37"
 
           FAILED=0
           if [[ "$ACTUAL_PACKAGE" != "$EXPECTED_PACKAGE" ]]; then
@@ -164,6 +164,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.36-release
+          name: daftar-karkard-v1.13.37-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
