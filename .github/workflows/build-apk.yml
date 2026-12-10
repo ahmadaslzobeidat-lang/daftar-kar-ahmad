@@ -82,8 +82,8 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
           grep -Fq "package: name='com.example.daftarkarkard'" <<< "$BADGING"
-          grep -Fq "versionCode='94'" <<< "$BADGING"
-          grep -Fq "versionName='1.13.34'" <<< "$BADGING"
+          grep -Fq "versionCode='95'" <<< "$BADGING"
+          grep -Fq "versionName='1.13.35'" <<< "$BADGING"
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
           echo "Release APK signing certificate:"
           "$APKSIGNER" verify --print-certs "$APK"
@@ -91,6 +91,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.34-release
+          name: daftar-karkard-v1.13.35-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
