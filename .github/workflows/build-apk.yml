@@ -48,10 +48,10 @@ jobs:
             PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           fi
 
-          [[ -f "$PROJECT_DIR/app/build.gradle" ]] || {
+          if [[ ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
             echo "::error::app/build.gradle not found."
             exit 1
-          }
+          fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
@@ -97,15 +97,18 @@ jobs:
 
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
 
-          test -f "$APK"
+          if [[ ! -f "$APK" ]]; then
+            echo "::error::Release APK not found."
+            exit 1
+          fi
 
           AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/aapt"
 
           BADGING="$("$AAPT" dump badging "$APK")"
 
-          grep -Fq "package: name='com.example.daftarkarkard'" <<< "$BADGING"
-          grep -Fq "versionCode='99'" <<< "$BADGING"
-          grep -Fq "versionName='1.13.39'" <<< "$BADGING"
+          echo "$BADGING" | grep -Fq "package: name='com.example.daftarkarkard'"
+          echo "$BADGING" | grep -Fq "versionCode='100'"
+          echo "$BADGING" | grep -Fq "versionName='1.13.40'"
 
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
 
@@ -115,6 +118,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.39-release
+          name: daftar-karkard-v1.13.40-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
