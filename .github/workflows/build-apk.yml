@@ -31,17 +31,17 @@ jobs:
             ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name 'DaftarKarkard-v*-source.zip' -print | sort -V | tail -n 1)"
 
             if [[ -z "$ZIP_FILE" || ! -f "$ZIP_FILE" ]]; then
-              echo "::error::Android project source ZIP not found."
+              echo "::error::Android source ZIP not found in repository root."
               exit 1
             fi
 
+            echo "Using source archive: $(basename "$ZIP_FILE")"
             mkdir -p "$RUNNER_TEMP/daftar-source"
             unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/daftar-source"
 
             SETTINGS_FILE="$(find "$RUNNER_TEMP/daftar-source" -type f -name settings.gradle -print -quit)"
-
             if [[ -z "$SETTINGS_FILE" ]]; then
-              echo "::error::settings.gradle not found."
+              echo "::error::settings.gradle not found in source ZIP."
               exit 1
             fi
 
@@ -55,6 +55,29 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
+
+      - name: Read expected package and version from Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          GRADLE_FILE="$PROJECT_DIR/app/build.gradle"
+
+          EXPECTED_PACKAGE="$(sed -nE "s/^[[:space:]]*applicationId[[:space:]]+['\"]([^'\"]+)['\"].*/\1/p" "$GRADLE_FILE" | head -n 1)"
+          EXPECTED_VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' "$GRADLE_FILE" | head -n 1)"
+          EXPECTED_VERSION_NAME="$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+['\"]([^'\"]+)['\"].*/\1/p" "$GRADLE_FILE" | head -n 1)"
+
+          if [[ -z "$EXPECTED_PACKAGE" || -z "$EXPECTED_VERSION_CODE" || -z "$EXPECTED_VERSION_NAME" ]]; then
+            echo "::error::Could not read package or version from app/build.gradle."
+            exit 1
+          fi
+
+          echo "EXPECTED_PACKAGE=$EXPECTED_PACKAGE" >> "$GITHUB_ENV"
+          echo "EXPECTED_VERSION_CODE=$EXPECTED_VERSION_CODE" >> "$GITHUB_ENV"
+          echo "EXPECTED_VERSION_NAME=$EXPECTED_VERSION_NAME" >> "$GITHUB_ENV"
+
+          echo "Expected package: $EXPECTED_PACKAGE"
+          echo "Expected version: $EXPECTED_VERSION_NAME ($EXPECTED_VERSION_CODE)"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -70,7 +93,7 @@ jobs:
           set -euo pipefail
 
           if [[ -z "${KEYSTORE_B64:-}" || -z "${KEYSTORE_PASSWORD:-}" || -z "${KEY_ALIAS:-}" || -z "${KEY_PASSWORD:-}" ]]; then
-            echo "::error::Android signing secrets are missing."
+            echo "::error::Persistent Android signing secrets are missing."
             exit 1
           fi
 
@@ -102,24 +125,35 @@ jobs:
             exit 1
           fi
 
-          AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/aapt"
+          BUILD_TOOLS_VERSION="$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/apksigner"
 
           BADGING="$("$AAPT" dump badging "$APK")"
 
-          echo "$BADGING"
+          ACTUAL_PACKAGE="$(sed -nE "s/^package: name='([^']+)'.*/\1/p" <<< "$BADGING" | head -n 1)"
+          ACTUAL_VERSION_CODE="$(sed -nE "s/^package:.*versionCode='([^']+)'.*/\1/p" <<< "$BADGING" | head -n 1)"
+          ACTUAL_VERSION_NAME="$(sed -nE "s/^package:.*versionName='([^']+)'.*/\1/p" <<< "$BADGING" | head -n 1)"
 
-          grep -Fq "package: name='com.example.daftarkarkard'" <<< "$BADGING"
-          grep -Fq "versionCode='102'" <<< "$BADGING"
-          grep -Fq "versionName='1.13.42'" <<< "$BADGING"
+          echo "Expected: $EXPECTED_PACKAGE / $EXPECTED_VERSION_NAME ($EXPECTED_VERSION_CODE)"
+          echo "Actual:   $ACTUAL_PACKAGE / $ACTUAL_VERSION_NAME ($ACTUAL_VERSION_CODE)"
 
-          APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
+          if [[ "$ACTUAL_PACKAGE" != "$EXPECTED_PACKAGE" ]]; then
+            echo "::error::APK package does not match app/build.gradle."
+            exit 1
+          fi
+
+          if [[ "$ACTUAL_VERSION_CODE" != "$EXPECTED_VERSION_CODE" || "$ACTUAL_VERSION_NAME" != "$EXPECTED_VERSION_NAME" ]]; then
+            echo "::error::APK version does not match app/build.gradle."
+            exit 1
+          fi
 
           echo "Verifying APK signature..."
-          "$APKSIGNER" verify --print-certs "$APK"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.42-release
+          name: daftar-karkard-${{ env.EXPECTED_VERSION_NAME }}-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
