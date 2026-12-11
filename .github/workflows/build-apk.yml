@@ -1,6 +1,5 @@
 
 name: Build updateable Release APK
-
 on:
   workflow_dispatch:
   push:
@@ -9,7 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,35 +22,24 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           if [[ -f "$GITHUB_WORKSPACE/settings.gradle" && -f "$GITHUB_WORKSPACE/app/build.gradle" ]]; then
             PROJECT_DIR="$GITHUB_WORKSPACE"
           else
             ZIP_FILE="$(find "$GITHUB_WORKSPACE" -maxdepth 2 -type f -name 'DaftarKarkard-v*-source.zip' -print | sort -V | tail -n 1)"
-
             if [[ -z "$ZIP_FILE" || ! -f "$ZIP_FILE" ]]; then
               echo "::error::Android project or source ZIP not found."
               exit 1
             fi
-
             mkdir -p "$RUNNER_TEMP/daftar-source"
             unzip -q "$ZIP_FILE" -d "$RUNNER_TEMP/daftar-source"
-
             SETTINGS_FILE="$(find "$RUNNER_TEMP/daftar-source" -type f -name settings.gradle -print -quit)"
-
             if [[ -z "$SETTINGS_FILE" ]]; then
               echo "::error::settings.gradle not found in source ZIP."
               exit 1
             fi
-
             PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           fi
-
-          if [[ ! -f "$PROJECT_DIR/app/build.gradle" ]]; then
-            echo "::error::app/build.gradle not found."
-            exit 1
-          fi
-
+          [[ -f "$PROJECT_DIR/app/build.gradle" ]] || { echo "::error::app/build.gradle not found."; exit 1; }
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Project directory: $PROJECT_DIR"
 
@@ -68,19 +55,12 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
           if [[ -z "${KEYSTORE_B64:-}" || -z "${KEYSTORE_PASSWORD:-}" || -z "${KEY_ALIAS:-}" || -z "${KEY_PASSWORD:-}" ]]; then
-            echo "::error::Persistent Android signing secrets are missing."
+            echo "::error::Persistent Android signing secrets are missing. Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Do not use a temporary debug key for updateable APKs."
             exit 1
           fi
-
           echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"
-
-          keytool -list \
-            -keystore "$RUNNER_TEMP/release-keystore.jks" \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
-
+          keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
 
       - name: Build signed release APK
@@ -94,30 +74,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           APK="$PROJECT_DIR/app/build/outputs/apk/release/app-release.apk"
-
-          if [[ ! -f "$APK" ]]; then
-            echo "::error::Release APK not found."
-            exit 1
-          fi
-
+          test -f "$APK"
           AAPT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/aapt"
-
           BADGING="$("$AAPT" dump badging "$APK")"
-
-          echo "$BADGING" | grep -Fq "package: name='com.example.daftarkarkard'"
-          echo "$BADGING" | grep -Fq "versionCode='100'"
-          echo "$BADGING" | grep -Fq "versionName='1.13.40'"
-
+          grep -Fq "package: name='com.example.daftarkarkard'" <<< "$BADGING"
+          grep -Fq "versionCode='101'" <<< "$BADGING"
+          grep -Fq "versionName='1.13.41'" <<< "$BADGING"
           APKSIGNER="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n1)/apksigner"
-
           echo "Release APK signing certificate:"
           "$APKSIGNER" verify --print-certs "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: daftar-karkard-v1.13.40-release
+          name: daftar-karkard-v1.13.41-release
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
